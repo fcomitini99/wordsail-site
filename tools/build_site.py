@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
-"""Generate privacy/<lang>.html for every language from the texts below.
+"""Generate privacy/<lang>.html and terms/<lang>.html for every language.
 
-Run from the repository root:  python3 tools/build_privacy.py
-The English page is the reference; translations must say the same thing.
-Keep the file names: the English URL is declared in Google Play.
+Privacy texts are below; terms texts are in terms_texts.py.
+Run from the repository root:  python3 tools/build_site.py
+The English pages are the reference; translations must say the same thing.
+Keep the file names: the English URLs are declared in Google Play.
 """
 from html import escape
 from pathlib import Path
+
+from terms_texts import TERMS
 
 UPDATED = "2026-12-17"
 APP = "WordSail: Speed Reader (RSVP)"
@@ -219,29 +222,38 @@ STYLE = ("body{font:16px/1.6 system-ui,sans-serif;max-width:720px;margin:2rem au
          "h1{color:#1d2bd8}h2{margin-top:1.6rem;font-size:1.15rem}a{color:#1d2bd8}nav a{margin-inline-end:1rem;display:inline-block}")
 
 
-def page(code, lang, t):
+def page(lang, title, home, secs, glink=""):
     nav = " ".join(f'<a href="{c}.html" hreflang="{l}" lang="{l}">{escape(n)}</a>' for c, l, n, _ in LANGS)
     alt = "".join(f'<link rel="alternate" hreflang="{l}" href="{c}.html">' for c, l, _, _ in LANGS)
-    glink = f'<a href="{GOOGLE}">{escape(t["glink"])}</a>'
-    body = "".join(f"<h2>{escape(h)}</h2><p>{escape(p).replace('{google}', glink)}</p>" for h, p in t["secs"])
-    return (f'<!doctype html><html lang="{lang}"{' dir="rtl"' if lang in RTL else ''}><head><meta charset="utf-8">'
+    link = f'<a href="{GOOGLE}">{escape(glink)}</a>'
+    body = "".join(f"<h2>{escape(h)}</h2><p>{escape(p).replace('{google}', link)}</p>" for h, p in secs)
+    rtl = ' dir="rtl"' if lang in RTL else ""
+    return (f'<!doctype html><html lang="{lang}"{rtl}><head><meta charset="utf-8">'
             f'<meta name="viewport" content="width=device-width,initial-scale=1">'
-            f'<title>{escape(t["title"])} – WordSail</title>{alt}<style>{STYLE}</style></head><body>'
-            f'<nav>{nav} <a href="../index.html">{escape(t["home"])}</a></nav>'
-            f'<h1>{escape(t["title"])}</h1>{body}</body></html>\n')
+            f'<title>{escape(title)} – WordSail</title>{alt}<style>{STYLE}</style></head><body>'
+            f'<nav>{nav} <a href="../index.html">{escape(home)}</a></nav>'
+            f'<h1>{escape(title)}</h1>{body}</body></html>\n')
 
 
 def main():
     root = Path(__file__).resolve().parent.parent
-    for code, lang, _, t in LANGS:
-        assert len(t["secs"]) == len(LANGS[0][3]["secs"]), code
+    (root / "terms").mkdir(exist_ok=True)
+    n_priv, n_terms = len(LANGS[0][3]["secs"]), len(TERMS["en"]["secs"])
+    assert set(TERMS) == {c for c, _, _, _ in LANGS}, "terms and privacy languages differ"
+    items = []
+    for code, lang, name, t in LANGS:
+        assert len(t["secs"]) == n_priv, code
         assert sum("{google}" in p for _, p in t["secs"]) == 1, code
-        (root / "privacy" / f"{code}.html").write_text(page(code, lang, t), encoding="utf-8")
-    links = "".join(f'<li><a href="privacy/{c}.html" lang="{l}">{escape(t["title"])} ({escape(n)})</a></li>' for c, l, n, t in LANGS)
+        tt = TERMS[code]
+        assert len(tt["secs"]) == n_terms, code
+        (root / "privacy" / f"{code}.html").write_text(page(lang, t["title"], t["home"], t["secs"], t["glink"]), encoding="utf-8")
+        (root / "terms" / f"{code}.html").write_text(page(lang, tt["title"], t["home"], tt["secs"]), encoding="utf-8")
+        items.append(f'<li lang="{lang}">{escape(name)}: <a href="privacy/{code}.html">{escape(t["title"])}</a> · '
+                     f'<a href="terms/{code}.html">{escape(tt["title"])}</a></li>')
     (root / "index.html").write_text(
         '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
         f'<title>WordSail – documents</title><style>{STYLE}</style></head><body><h1>WordSail</h1>'
-        f'<p>{APP}: an Android app for reading one word at a time at the speed you choose.</p><ul>{links}</ul></body></html>\n',
+        f'<p>{APP}: an Android app for reading one word at a time at the speed you choose.</p><ul>{"".join(items)}</ul></body></html>\n',
         encoding="utf-8")
 
 
